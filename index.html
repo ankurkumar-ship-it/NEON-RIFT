@@ -15,6 +15,7 @@
 <link rel="apple-touch-icon" href="logo.png">
 <link rel="manifest" href="manifest.json">
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&display=swap" rel="stylesheet">
 <style>
 :root {
   --cyan: #5ffcff;
@@ -240,6 +241,24 @@ canvas {
   .firebtn { width: 54px; height: 54px; font-size: 10px; }
   .dashbtn { width: 64px; height: 64px; font-size: 11px; }
 }
+
+/* RIFT SKIN */
+:root{--cut:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+body,button,input{font-family:'Chakra Petch',system-ui,sans-serif}
+.stat,.modebtn,.primary,.sm-btn,.iconbtn,.pilot-box,.lobby-box{border-radius:0;clip-path:var(--cut)}
+.stat{background:linear-gradient(160deg,#1a2250e6,#0a0d20e6);border-color:#5ffcff33}
+.meter{height:9px;border-radius:0;transform:skewX(-24deg)}
+.meter>div{transition:width .18s ease-out;box-shadow:0 0 12px var(--cyan)}
+.overlay{background:radial-gradient(circle at 50% 40%,#171447a8,#050611e6)}
+.panel{background:linear-gradient(165deg,#161d44f2,#0a0c1df7);border:1px solid #5ffcff55;border-radius:4px 26px;box-shadow:-6px 0 30px #5ffcff26,6px 0 30px #ff4fd826}
+.title{letter-spacing:.04em;text-shadow:-3px 0 #ff4fd8aa,3px 0 #5ffcffaa}
+.title em{color:#fff}
+.modebtn{transition:transform .12s,filter .12s;border-left:3px solid var(--cyan)}
+.modebtn.online-mode{border-left-color:var(--pink)}
+.modebtn:hover,.primary:hover{filter:brightness(1.35);transform:translateY(-2px)}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:-3px}
+.joy-zone{background:radial-gradient(circle,#5ffcff05 40%,#5ffcff30);box-shadow:0 0 22px #5ffcff33}
+.touchbtn{box-shadow:0 0 18px currentColor,inset 0 0 14px currentColor}
 </style>
 </head>
 <body>
@@ -392,40 +411,53 @@ canvas {
   const bgCanvas = document.createElement('canvas');
   const bgCtx = bgCanvas.getContext('2d', { alpha: false });
 
+  let DPR = Math.min(window.devicePixelRatio || 1, 1.75), slow = 0;
   function buildStaticBackground() {
-    bgCanvas.width = W;
-    bgCanvas.height = H;
-    let g = bgCtx.createRadialGradient(W * .5, H * .48, 0, W * .5, H * .48, Math.max(W, H) * .72);
-    g.addColorStop(0, '#11162d'); g.addColorStop(.55, '#090d1c'); g.addColorStop(1, '#050711');
-    bgCtx.fillStyle = g;
-    bgCtx.fillRect(0, 0, W, H);
+    bgCanvas.width = W * DPR; bgCanvas.height = H * DPR;
+    const c = bgCtx; c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    let g = c.createRadialGradient(W * .5, H * .45, 0, W * .5, H * .45, Math.max(W, H) * .75);
+    g.addColorStop(0, '#1b1550'); g.addColorStop(.5, '#0b0d26'); g.addColorStop(1, '#04050d');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.strokeStyle = '#5ffcff14'; c.lineWidth = 1; c.beginPath();
+    const R = 34, hh = R * Math.sqrt(3);
+    for (let col = 0; col * R * 1.5 < W + R; col++) {
+      for (let y = (col % 2) * hh / 2; y < H + hh; y += hh) {
+        const x = col * R * 1.5;
+        c.moveTo(x - R, y); c.lineTo(x - R / 2, y - hh / 2); c.lineTo(x + R / 2, y - hh / 2); c.lineTo(x + R, y);
+      }
+    }
+    c.stroke();
+    // the rift: a glowing crack across the arena
+    const pts = [];
+    for (let i = 0; i <= 14; i++) pts.push([W * i / 14, H * (.72 - .44 * i / 14) + (Math.random() - .5) * H * .09]);
+    [[26, '#9b7bff12'], [12, '#ff4fd822'], [4, '#ff4fd866'], [1.2, '#e8ffffaa']].forEach(([w, col]) => {
+      c.lineWidth = w; c.strokeStyle = col; c.beginPath();
+      pts.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]));
+      c.stroke();
+    });
+    for (let i = 0; i < 90; i++) {
+      c.fillStyle = i % 5 ? '#aab4ff66' : '#5ffcffcc';
+      c.fillRect(Math.random() * W, Math.random() * H, 1.5, 1.5);
+    }
+  }
 
-    // Pre-draw stars & perspective cyber grid once onto bgCanvas
-    bgCtx.fillStyle = '#8b91bb';
-    for (let i = 0; i < 45; i++) {
-      bgCtx.globalAlpha = 0.25 + Math.random() * 0.45;
-      let s = 1 + Math.random() * 1.5;
-      bgCtx.fillRect(Math.random() * W, Math.random() * H, s, s);
+  // pre-rendered glow sprites (much faster than shadowBlur on Android)
+  const glows = {};
+  function glow(x, y, r, color) {
+    let s = glows[color];
+    if (!s) {
+      s = glows[color] = document.createElement('canvas'); s.width = s.height = 64;
+      const c = s.getContext('2d'), g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, color + 'aa'); g.addColorStop(.35, color + '44'); g.addColorStop(1, color + '00');
+      c.fillStyle = g; c.fillRect(0, 0, 64, 64);
     }
-    bgCtx.globalAlpha = 0.12;
-    bgCtx.strokeStyle = '#5ffcff';
-    bgCtx.lineWidth = 1;
-    let horizon = H * .57;
-    bgCtx.beginPath();
-    for (let i = 0; i < 9; i++) {
-      let y = horizon + Math.pow(i / 8, 2) * (H - horizon + 15);
-      bgCtx.moveTo(0, y); bgCtx.lineTo(W, y);
-    }
-    for (let i = -8; i <= 8; i++) {
-      bgCtx.moveTo(W / 2 + i * 4, horizon); bgCtx.lineTo(W / 2 + i * W / 7, H + 15);
-    }
-    bgCtx.stroke();
-    bgCtx.globalAlpha = 1;
+    ctx.drawImage(s, x - r, y - r, r * 2, r * 2);
   }
 
   function resize() {
     W = innerWidth || 800; H = innerHeight || 600;
-    canvas.width = W; canvas.height = H;
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     buildStaticBackground();
   }
   addEventListener('resize', resize);
@@ -601,7 +633,7 @@ canvas {
     if (!force && time - lastHudTime < 0.12) return;
     lastHudTime = time;
     setText('score', String(Math.floor(score)).padStart(4, '0'));
-    setText('ammo', String(player ? player.ammo : 0).padStart(2, '0'));
+    setText('ammo', String(player ? (gameMode === 'online' && !isHost && player2 ? player2.ammo : player.ammo) : 0).padStart(2, '0'));
     setText('shards', shards);
 
     if (gameMode === 'solo' && player) {
@@ -676,6 +708,11 @@ canvas {
 
   function fighterFire(f) {
     if (state !== 'playing' || f.fireCd > 0 || f.ammo <= 0 || f.hp <= 0) return;
+    if (isTouchDevice && f === player) {
+      let best = null, bd = 380;
+      for (const t of (player2 ? [player2, ...enemies] : enemies)) { const d = dist(f, t); if (d < bd) { bd = d; best = t; } }
+      if (best) f.angle = Math.atan2(best.y - f.y, best.x - f.x);
+    }
     f.ammo--;
     f.fireCd = 0.2;
     if (bullets.length >= MAX_BULLETS) bullets.shift();
@@ -725,8 +762,8 @@ canvas {
     }
     moveFighter(bot, moveX, moveY, dt);
     bot.angle = Math.atan2(target.y - bot.y, target.x - bot.x);
-    if (d < 165 && bot.dashCd <= 0 && Math.random() < 0.06) fighterDash(bot, dx / d, dy / d);
-    if (d < 380 && bot.ammo > 0 && bot.fireCd <= 0 && Math.random() < 0.08) fighterFire(bot);
+    if (d < 165 && bot.dashCd <= 0 && Math.random() < 0.06 * dt * 60) fighterDash(bot, dx / d, dy / d);
+    if (d < 380 && bot.ammo > 0 && bot.fireCd <= 0 && Math.random() < 0.08 * dt * 60) fighterFire(bot);
   }
 
   function getP1Input() {
@@ -849,7 +886,7 @@ canvas {
       spawnOrb();
       shardClock = rand(.65, 1.2);
     }
-    if (runTime > 12 && Math.floor(runTime) % 16 === 0 && !powerups.length && Math.random() < .025) spawnPower();
+    if (runTime > 12 && Math.floor(runTime) % 16 === 0 && !powerups.length && Math.random() < .025 * dt * 60) spawnPower();
 
     const fighters = player2 ? [player, player2] : [player];
 
@@ -955,6 +992,7 @@ canvas {
           type: 'state',
           p1: { x: player.x / W, y: player.y / H, a: player.angle, hp: player.hp, ammo: player.ammo, d: player.dash },
           p2: { x: player2.x / W, y: player2.y / H, a: player2.angle, hp: player2.hp, ammo: player2.ammo, d: player2.dash },
+          foes: enemies.map(e => ({ x: e.x / W, y: e.y / H, r: e.r, t: e.type, c: e.color })),
           orbs: orbs.map(o => ({ x: o.x / W, y: o.y / H, r: o.r })),
           bullets: bullets.map(b => ({ x: b.x / W, y: b.y / H, c: b.color }))
         });
@@ -974,11 +1012,14 @@ canvas {
     ctx.strokeStyle = f.color;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.moveTo(16, 0); ctx.lineTo(-9, -10); ctx.lineTo(-4, 0); ctx.lineTo(-9, 10);
+    ctx.moveTo(19, 0); ctx.lineTo(1, -6); ctx.lineTo(-11, -13); ctx.lineTo(-6, -3); ctx.lineTo(-6, 3); ctx.lineTo(-11, 13); ctx.lineTo(1, 6);
     ctx.closePath();
     ctx.fill(); ctx.stroke();
     ctx.fillStyle = '#fff';
-    ctx.fillRect(0, -1.5, 3, 3);
+    ctx.fillRect(0, -2, 6, 4);
+    ctx.fillStyle = f.color;
+    const flame = 5 + Math.min(Math.hypot(f.vx, f.vy) / 20, 14) + Math.sin(time * 40) * 2;
+    ctx.beginPath(); ctx.moveTo(-7, -3); ctx.lineTo(-7 - flame, 0); ctx.lineTo(-7, 3); ctx.fill();
     ctx.restore();
 
     ctx.font = 'bold 10px sans-serif';
@@ -999,7 +1040,19 @@ canvas {
     ctx.save();
     if (shake > 0) ctx.translate(rand(-shake, shake), rand(-shake, shake));
     // Ultra-fast single-blit background draw!
-    ctx.drawImage(bgCanvas, 0, 0);
+    ctx.drawImage(bgCanvas, 0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    glow(W / 2, H / 2, Math.min(W, H) * (.3 + Math.sin(time * 1.3) * .03), '#3a2a88');
+    orbs.forEach(o => glow(o.x, o.y, 22, '#5ffcff'));
+    powerups.forEach(p => glow(p.x, p.y, 30, '#9b7bff'));
+    enemies.forEach(e => glow(e.x, e.y, e.r * 2.4, e.color));
+    bullets.forEach(b => {
+      const col = b.color || b.c || '#5ffcff';
+      glow(b.x, b.y, 16, col);
+      if (b.vx) { ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - b.vx * .03, b.y - b.vy * .03); ctx.stroke(); }
+    });
+    [player, player2].forEach(f => { if (state !== 'menu' && f && f.hp > 0) glow(f.x, f.y, f.dash > 0 ? 52 : 34, f.color); });
+    ctx.globalCompositeOperation = 'source-over';
 
     for (let i = 0; i < rings.length; i++) {
       let r = rings[i];
@@ -1039,6 +1092,7 @@ canvas {
         ctx.arc(0, 0, e.r, 0, Math.PI * 2);
       }
       ctx.stroke();
+      ctx.fillStyle = e.color; ctx.fillRect(-2.5, -2.5, 5, 5);
       ctx.restore();
     }
 
@@ -1155,11 +1209,19 @@ canvas {
     if (gameMode === 'online' && !isHost && conn) conn.send({ type: 'act', act: 'dash' });
     else if (player) fighterDash(player, joy.dx, joy.dy);
   });
-  $('fireTouch').addEventListener('pointerdown', e => {
-    e.preventDefault();
-    if (gameMode === 'online' && !isHost && conn) conn.send({ type: 'act', act: 'fire' });
+  let fireTimer = 0;
+  function touchFire() {
+    if (state !== 'playing') return;
+    if (gameMode === 'online' && !isHost) { if (conn && conn.open) conn.send({ type: 'act', act: 'fire' }); }
     else if (player) fighterFire(player);
+  }
+  function stopFire() { clearInterval(fireTimer); }
+  $('fireTouch').addEventListener('pointerdown', e => {
+    e.preventDefault(); stopFire(); touchFire(); fireTimer = setInterval(touchFire, 220);
   });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => $('fireTouch').addEventListener(n, stopFire));
+  joyZone.addEventListener('lostpointercapture', resetJoy);
+  addEventListener('blur', () => { for (const k in keys) keys[k] = false; resetJoy(); stopFire(); });
 
   bindBtn('soundBtn', () => {
     sound = !sound;
@@ -1186,6 +1248,7 @@ canvas {
       } else if (data.type === 'state' && !isHost && player && player2) {
         player.x = data.p1.x * W; player.y = data.p1.y * H; player.angle = data.p1.a; player.hp = data.p1.hp; player.dash = data.p1.d;
         player2.x = data.p2.x * W; player2.y = data.p2.y * H; player2.angle = data.p2.a; player2.hp = data.p2.hp; player2.ammo = data.p2.ammo; player2.dash = data.p2.d;
+        enemies = data.foes.map(e => ({ x: e.x * W, y: e.y * H, r: e.r, type: e.t, color: e.c, hit: 0 }));
         orbs = data.orbs.map(o => ({ x: o.x * W, y: o.y * H, r: o.r }));
         bullets = data.bullets.map(b => ({ x: b.x * W, y: b.y * H, c: b.c }));
       } else if (data.type === 'over' && !isHost) {
@@ -1226,6 +1289,10 @@ canvas {
   function gameLoop(now) {
     let dt = Math.min((now - last) / 1000 || 0, .033);
     last = now;
+    if (state === 'playing' && DPR > 1) {
+      slow = dt > .022 ? slow + 1 : Math.max(0, slow - 1);
+      if (slow > 45) { DPR = 1; resize(); }
+    }
     update(dt);
     draw();
     requestAnimationFrame(gameLoop);
